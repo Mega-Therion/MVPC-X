@@ -8,4 +8,5 @@ version = "0.1.0"
 requires-python = ">=3.10"
 
 [tool.maturin]
+features = ["extension-module"]
 module-name = "mvpc_native_hashing"
