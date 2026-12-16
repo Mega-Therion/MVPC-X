@@ -1,0 +1,16 @@
+[package]
+name = "mvpc-native-hashing"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "mvpc_native_hashing"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pyo3 = { version = "0.23", features = ["extension-module"] }
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"
