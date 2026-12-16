@@ -41,3 +41,14 @@ jobs:
           python -c "from mvpc.version import __version__; print(__version__)"
           python -c "from mvpc.hardened_pipeline import HardenedSovereignPipeline"
           python -c "from mvpc.kernel_backends import run_kernel"
+      - name: Record native artifact SHA-256
+        run: sha256sum dist/*.whl native/hashing/target/release/libmvpc_native_hashing.so > dist/SHA256SUMS
+      - name: Archive native EMC artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mvpc-native-hashing-${{ github.sha }}
+          path: |
+            dist/*
+            native/hashing/target/release/libmvpc_native_hashing.so
+          if-no-files-found: error
+          retention-days: 30
