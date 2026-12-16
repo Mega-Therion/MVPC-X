@@ -26,9 +26,16 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[all]" || pip install -e .
-          pip install pytest sympy
+          pip install pytest sympy maturin
+      - name: Build native hashing extension
+        run: |
+          cargo test --manifest-path native/hashing/Cargo.toml
+          cd native/hashing && maturin build --release --out ../../dist
+          python -m pip install --force-reinstall dist/*.whl
       - name: Test
         run: pytest -q --tb=short
+        env:
+          MVPC_REQUIRE_NATIVE: "true"
       - name: Import smoke
         run: |
           python -c "from mvpc.version import __version__; print(__version__)"
