@@ -8,6 +8,7 @@ from enum import Enum
 from typing import Any
 
 from mvpc.canonical import hash_canonical
+from mvpc import _native_hash
 from mvpc.trust_verdicts import TrustVerdict
 
 
@@ -43,6 +44,21 @@ class PolicyManifest:
     )
 
     def validate(self) -> list[str]:
+        try:
+            return _native_hash.validate_policy_manifest(
+                self.policy_id,
+                self.version,
+                self.max_timeout_seconds,
+                self.max_memory_mb,
+                self.max_file_size_mb,
+                self.max_process_count,
+                self.allowed_backends,
+                self.network_allowed,
+            )
+        except ImportError:
+            # Preserve the Python reference path for source-only installations.
+            pass
+
         errors: list[str] = []
         if not self.policy_id.strip():
             errors.append("policy_id is required")
@@ -80,6 +96,14 @@ class PolicyManifest:
         return name in self.allowed_backends
 
     def meets_minimum(self, verdict: TrustVerdict) -> bool:
+        try:
+            return _native_hash.trust_verdict_meets_minimum(
+                verdict.value, self.minimum_verdict.value
+            )
+        except ImportError:
+            # Preserve the Python reference path for source-only installations.
+            pass
+
         order = [
             TrustVerdict.UNSAFE_TO_VERIFY,
             TrustVerdict.REJECTED,
