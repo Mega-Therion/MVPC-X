@@ -1,5 +1,11 @@
 """System self-integrity and intake guards."""
+import hashlib
 import os
+
+import pytest
+
+from mvpc import _native_hash
+from mvpc import security
 from pathlib import Path
 
 from mvpc.security import (
@@ -18,6 +24,67 @@ def test_system_fingerprint_stable():
     assert a["file_count"] > 0
     assert len(a["system_fingerprint"]) == 64
 
+
+
+def test_system_fingerprint_uses_native_file_and_root_hashes_when_available(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    if _native_hash._native is None:
+        pytest.skip("native extension is built only in the EMC CI lane")
+
+    root = tmp_path / "mvpc-package"
+    root.mkdir()
+    (root / "b.py").write_text("BETA = 2\n", encoding="utf-8")
+    (root / "a.py").write_text("ALPHA = 1\n", encoding="utf-8")
+    native_file_hash = _native_hash.sha256_file
+    native_bytes_hash = _native_hash.sha256_bytes
+    file_calls = []
+    bytes_calls = []
+
+    def record_file(path: str) -> str:
+        file_calls.append(path)
+        return native_file_hash(path)
+
+    def record_bytes(data: bytes) -> str:
+        bytes_calls.append(data)
+        return native_bytes_hash(data)
+
+    monkeypatch.setattr(_native_hash, "sha256_file", record_file)
+    monkeypatch.setattr(_native_hash, "sha256_bytes", record_bytes)
+    monkeypatch.setenv("MVPC_REQUIRE_NATIVE", "true")
+    result = compute_system_fingerprint(root)
+
+    expected_files = [
+        {"path": "a.py", "sha256": hashlib.sha256(b"ALPHA = 1\n").hexdigest()},
+        {"path": "b.py", "sha256": hashlib.sha256(b"BETA = 2\n").hexdigest()},
+    ]
+    expected_root = hashlib.sha256(
+        ("\n".join(f"{item['path']}:{item['sha256']}" for item in expected_files) + "\n").encode("utf-8")
+    ).hexdigest()
+
+    assert result["files"] == expected_files
+    assert result["system_fingerprint"] == expected_root
+    assert len(file_calls) == 2
+    assert bytes_calls == [
+        ("\n".join(f"{item['path']}:{item['sha256']}" for item in expected_files) + "\n").encode("utf-8")
+    ]
+
+
+def test_system_hash_fallback_and_required_native_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    target = tmp_path / "fingerprint.py"
+    target.write_bytes(b"fallback-hash")
+    monkeypatch.setattr(_native_hash, "_native", None)
+    monkeypatch.delenv("MVPC_REQUIRE_NATIVE", raising=False)
+    assert security.hash_bytes(b"abc") == hashlib.sha256(b"abc").hexdigest()
+    assert security.hash_file(target) == hashlib.sha256(b"fallback-hash").hexdigest()
+
+    monkeypatch.setenv("MVPC_REQUIRE_NATIVE", "true")
+    with pytest.raises(RuntimeError, match="native_hashing"):
+        security.hash_bytes(b"abc")
+    with pytest.raises(RuntimeError, match="native_hashing"):
+        security.hash_file(target)
 
 def test_integrity_session_roundtrip_no_artifact():
     s = IntegritySession.begin(None)
