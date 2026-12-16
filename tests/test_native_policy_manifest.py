@@ -53,11 +53,6 @@ def test_native_policy_manifest_invalid_field_order_and_warning(monkeypatch):
 def test_native_trust_verdict_order_matches_python_reference(monkeypatch):
     _require_native()
     policy = template_default()
-    native_results = {
-        (actual, minimum): policy.meets_minimum(actual)
-        for actual in TrustVerdict
-        for minimum in TrustVerdict
-    }
     # Exercise every pair against every possible minimum by changing the
     # manifest threshold and restoring the original object afterward.
     original = policy.minimum_verdict
@@ -66,8 +61,7 @@ def test_native_trust_verdict_order_matches_python_reference(monkeypatch):
             policy.minimum_verdict = minimum
             for actual in TrustVerdict:
                 assert policy.meets_minimum(actual) == (
-                    list(TrustVerdict).index(actual) >= list(TrustVerdict).index(minimum)
-                    if False else _python_rank(actual) >= _python_rank(minimum)
+                    _python_rank(actual) >= _python_rank(minimum)
                 )
     finally:
         policy.minimum_verdict = original
