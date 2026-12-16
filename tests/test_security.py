@@ -143,3 +143,18 @@ def test_diff_fingerprints_detects_change():
     }
     msgs = diff_system_fingerprints(before, after)
     assert any("MODIFIED a.py" in m for m in msgs)
+
+
+def test_package_root_prefers_nuitka_integrity_source_bundle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    import sys
+
+    executable_dir = tmp_path / "mvpc-runtime"
+    source_root = executable_dir / "mvpc_sources" / "mvpc"
+    source_root.mkdir(parents=True)
+    (source_root / "bundle.py").write_text("BUNDLED = True\\n", encoding="utf-8")
+    executable = executable_dir / "mvpc"
+    executable.write_bytes(b"ELF")
+    monkeypatch.setattr(sys, "argv", [str(executable)])
+    assert security.package_root() == source_root.resolve()
