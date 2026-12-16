@@ -8,8 +8,11 @@ publish = false
 name = "mvpc_native_hashing"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+extension-module = ["pyo3/extension-module"]
+
 [dependencies]
-pyo3 = { version = "0.23", features = ["extension-module"] }
+pyo3 = "0.23"
 sha2 = "0.10"
 
 [dev-dependencies]
