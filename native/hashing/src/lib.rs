@@ -28,10 +28,80 @@ fn sha256_file(path: &str) -> PyResult<String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+
+const TRUST_VERDICT_ORDER: [&str; 9] = [
+    "UNSAFE_TO_VERIFY",
+    "REJECTED",
+    "CONFLICTING_VERDICTS",
+    "INCONCLUSIVE",
+    "HUMAN_ATTESTED",
+    "EVIDENCE_SUPPORTED",
+    "EXECUTION_OBSERVED",
+    "COMPUTATION_VERIFIED",
+    "FORMALLY_CHECKED",
+];
+
+/// Native equivalent of PolicyManifest.validate().
+///
+/// Return order and wording intentionally match the Python reference.
+#[pyfunction]
+fn validate_policy_manifest(
+    policy_id: &str,
+    version: &str,
+    max_timeout_seconds: i64,
+    max_memory_mb: i64,
+    max_file_size_mb: i64,
+    max_process_count: i64,
+    allowed_backends: Vec<String>,
+    network_allowed: bool,
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    if policy_id.trim().is_empty() {
+        errors.push("policy_id is required".to_string());
+    }
+    if version.trim().is_empty() {
+        errors.push("version is required".to_string());
+    }
+    if max_timeout_seconds <= 0 {
+        errors.push("max_timeout_seconds must be > 0".to_string());
+    }
+    if max_memory_mb <= 0 {
+        errors.push("max_memory_mb must be > 0".to_string());
+    }
+    if max_file_size_mb <= 0 {
+        errors.push("max_file_size_mb must be > 0".to_string());
+    }
+    if max_process_count < 1 {
+        errors.push("max_process_count must be >= 1".to_string());
+    }
+    if allowed_backends.is_empty() {
+        errors.push("allowed_backends must not be empty".to_string());
+    }
+    if network_allowed {
+        errors.push("warning: network_allowed=true weakens sandbox guarantees".to_string());
+    }
+    errors
+}
+
+/// Compare trust-verdict levels using the exact Python PolicyManifest order.
+#[pyfunction]
+fn trust_verdict_meets_minimum(verdict: &str, minimum_verdict: &str) -> PyResult<bool> {
+    let rank = |label: &str| TRUST_VERDICT_ORDER.iter().position(|item| *item == label);
+    let actual = rank(verdict).ok_or_else(|| {
+        PyValueError::new_err(format!("unknown trust verdict: {verdict}"))
+    })?;
+    let minimum = rank(minimum_verdict).ok_or_else(|| {
+        PyValueError::new_err(format!("unknown minimum trust verdict: {minimum_verdict}"))
+    })?;
+    Ok(actual >= minimum)
+}
+
 #[pymodule]
 fn mvpc_native_hashing(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(sha256_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(sha256_file, m)?)?;
+    m.add_function(wrap_pyfunction!(validate_policy_manifest, m)?)?;
+    m.add_function(wrap_pyfunction!(trust_verdict_meets_minimum, m)?)?;
     Ok(())
 }
 
@@ -44,6 +114,48 @@ mod tests {
     fn known_sha256_vectors() {
         assert_eq!(sha256_bytes(Vec::new()), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
         assert_eq!(sha256_bytes(b"abc".to_vec()), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+
+    #[test]
+    fn policy_manifest_validation_matches_reference_order_and_messages() {
+        assert!(validate_policy_manifest(
+            "default-v1", "1.0.0", 60, 1024, 100, 1,
+            vec!["lean".to_string()], false
+        ).is_empty());
+
+        assert_eq!(
+            validate_policy_manifest("", "", 0, 0, 0, 0, vec![], true),
+            vec![
+                "policy_id is required",
+                "version is required",
+                "max_timeout_seconds must be > 0",
+                "max_memory_mb must be > 0",
+                "max_file_size_mb must be > 0",
+                "max_process_count must be >= 1",
+                "allowed_backends must not be empty",
+                "warning: network_allowed=true weakens sandbox guarantees",
+            ]
+        );
+    }
+
+    #[test]
+    fn trust_verdict_order_matches_python_policy_manifest() {
+        for (index, verdict) in TRUST_VERDICT_ORDER.iter().enumerate() {
+            assert!(trust_verdict_meets_minimum(verdict, verdict).unwrap());
+            if index > 0 {
+                assert!(trust_verdict_meets_minimum(
+                    TRUST_VERDICT_ORDER[index],
+                    TRUST_VERDICT_ORDER[index - 1],
+                ).unwrap());
+            }
+            if index + 1 < TRUST_VERDICT_ORDER.len() {
+                assert!(!trust_verdict_meets_minimum(
+                    TRUST_VERDICT_ORDER[index],
+                    TRUST_VERDICT_ORDER[index + 1],
+                ).unwrap());
+            }
+        }
     }
 
     #[test]
