@@ -53,8 +53,8 @@ jobs:
             --include-package-data=mvpc \
             --include-data-files=src/mvpc=mvpc_sources/mvpc/=**/*.py \
             native/cli/launcher.py
-          BINARY="$(find dist/nuitka -type f -perm /111 \\( -name 'mvpc' -o -name 'mvpc.bin' \\) -print -quit)"
-          test -n "$BINARY"
+          BINARY="dist/nuitka/launcher.dist/mvpc"
+          test -f "$BINARY"
           test -x "$BINARY"
           MVPC_REQUIRE_NATIVE=true "$BINARY" --help > dist/mvpc-native-help.txt
           MVPC_REQUIRE_NATIVE=true "$BINARY" integrity --json > dist/mvpc-native-integrity.json
