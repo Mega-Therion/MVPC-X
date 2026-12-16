@@ -30,7 +30,7 @@ jobs:
       - name: Build native hashing extension
         run: |
           cargo test --manifest-path native/hashing/Cargo.toml
-          cd native/hashing && maturin build --release --out ../../dist
+          (cd native/hashing && maturin build --release --out ../../dist)
           python -m pip install --force-reinstall dist/*.whl
       - name: Test
         run: pytest -q --tb=short
