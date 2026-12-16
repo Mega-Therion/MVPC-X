@@ -91,3 +91,12 @@ def _python_rank(verdict: TrustVerdict) -> int:
         TrustVerdict.FORMALLY_CHECKED,
     ]
     return order.index(verdict)
+
+
+def test_required_native_mode_fails_closed_when_extension_is_absent(monkeypatch):
+    monkeypatch.setattr(_native_hash, "_native", None)
+    monkeypatch.setenv("MVPC_REQUIRE_NATIVE", "true")
+    with pytest.raises(RuntimeError, match="MVPC_REQUIRE_NATIVE"):
+        template_default().validate()
+    with pytest.raises(RuntimeError, match="MVPC_REQUIRE_NATIVE"):
+        template_default().meets_minimum(TrustVerdict.EVIDENCE_SUPPORTED)
