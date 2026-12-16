@@ -1,4 +1,4 @@
-use pyo3::exceptions::PyIOError;
+use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
 use sha2::{Digest, Sha256};
 use std::fs::File;
@@ -127,14 +127,14 @@ mod tests {
         assert_eq!(
             validate_policy_manifest("", "", 0, 0, 0, 0, vec![], true),
             vec![
-                "policy_id is required",
-                "version is required",
-                "max_timeout_seconds must be > 0",
-                "max_memory_mb must be > 0",
-                "max_file_size_mb must be > 0",
-                "max_process_count must be >= 1",
-                "allowed_backends must not be empty",
-                "warning: network_allowed=true weakens sandbox guarantees",
+                "policy_id is required".to_string(),
+                "version is required".to_string(),
+                "max_timeout_seconds must be > 0".to_string(),
+                "max_memory_mb must be > 0".to_string(),
+                "max_file_size_mb must be > 0".to_string(),
+                "max_process_count must be >= 1".to_string(),
+                "allowed_backends must not be empty".to_string(),
+                "warning: network_allowed=true weakens sandbox guarantees".to_string(),
             ]
         );
     }
