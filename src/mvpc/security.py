@@ -64,9 +64,19 @@ def hash_file(path: str | Path) -> str:
 
 
 def package_root() -> Path:
-    """Return the filesystem root of the installed `mvpc` package."""
+    """Return the package source root used by the integrity seal.
+
+    Nuitka standalone builds ship original source files under
+    mvpc_sources/mvpc because the executable itself is named mvpc. Prefer that
+    bundle when present; ordinary Python installs use the package directory.
+    """
+    import sys
     import mvpc
 
+    executable_dir = Path(sys.argv[0]).resolve().parent
+    bundled_sources = executable_dir / "mvpc_sources" / "mvpc"
+    if bundled_sources.is_dir():
+        return bundled_sources
     return Path(mvpc.__file__).resolve().parent
 
 
