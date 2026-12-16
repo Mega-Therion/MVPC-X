@@ -23,6 +23,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from mvpc import _native_hash
+
 # Default max artifact size (50 MiB) — large enough for theories, small enough
 # to blunt zip/bomb-style disk abuse when someone points us at nonsense.
 DEFAULT_MAX_ARTIFACT_BYTES = 50 * 1024 * 1024
@@ -42,10 +44,18 @@ def _utc() -> str:
 
 
 def hash_bytes(data: bytes) -> str:
+    if _native_hash._native is not None:
+        return _native_hash.sha256_bytes(data)
+    if os.environ.get("MVPC_REQUIRE_NATIVE", "false").lower() == "true":
+        raise RuntimeError("MVPC_REQUIRE_NATIVE is set but mvpc_native_hashing is unavailable")
     return hashlib.sha256(data).hexdigest()
 
 
 def hash_file(path: str | Path) -> str:
+    if _native_hash._native is not None:
+        return _native_hash.sha256_file(str(path))
+    if os.environ.get("MVPC_REQUIRE_NATIVE", "false").lower() == "true":
+        raise RuntimeError("MVPC_REQUIRE_NATIVE is set but mvpc_native_hashing is unavailable")
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 16), b""):
@@ -54,9 +64,19 @@ def hash_file(path: str | Path) -> str:
 
 
 def package_root() -> Path:
-    """Return the filesystem root of the installed `mvpc` package."""
+    """Return the package source root used by the integrity seal.
+
+    Nuitka standalone builds ship original source files under
+    mvpc_sources/mvpc because the executable itself is named mvpc. Prefer that
+    bundle when present; ordinary Python installs use the package directory.
+    """
+    import sys
     import mvpc
 
+    executable_dir = Path(sys.argv[0]).resolve().parent
+    bundled_sources = executable_dir / "mvpc_sources" / "mvpc"
+    if bundled_sources.is_dir():
+        return bundled_sources
     return Path(mvpc.__file__).resolve().parent
 
 

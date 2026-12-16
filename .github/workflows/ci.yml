@@ -26,11 +26,63 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[all]" || pip install -e .
-          pip install pytest sympy
+          pip install pytest sympy maturin "Nuitka[app]==4.4.3"
+      - name: Build native hashing extension
+        run: |
+          cargo test --manifest-path native/hashing/Cargo.toml
+          (cd native/hashing && maturin build --release --out ../../dist)
+          python -m pip install --force-reinstall dist/*.whl
       - name: Test
         run: pytest -q --tb=short
+        env:
+          MVPC_REQUIRE_NATIVE: "true"
       - name: Import smoke
         run: |
           python -c "from mvpc.version import __version__; print(__version__)"
           python -c "from mvpc.hardened_pipeline import HardenedSovereignPipeline"
           python -c "from mvpc.kernel_backends import run_kernel"
+      - name: Compile native MVPC CLI runtime
+        run: |
+          set -euo pipefail
+          python -m nuitka \
+            --mode=standalone \
+            --output-dir=dist/nuitka \
+            --output-filename=mvpc \
+            --include-package=mvpc \
+            --include-module=mvpc_native_hashing \
+            --include-package-data=mvpc \
+            --include-data-files=src/mvpc=mvpc_sources/mvpc/=**/*.py \
+            native/cli/launcher.py
+          BINARY="dist/nuitka/launcher.dist/mvpc"
+          test -f "$BINARY"
+          test -x "$BINARY"
+          MVPC_REQUIRE_NATIVE=true "$BINARY" --help > dist/mvpc-native-help.txt
+          MVPC_REQUIRE_NATIVE=true "$BINARY" integrity --json > dist/mvpc-native-integrity.json
+          python - dist/mvpc-native-integrity.json <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          if report.get("file_count", 0) <= 0:
+              raise SystemExit("native CLI did not expose bundled source files to the integrity seal")
+          if len(report.get("system_fingerprint", "")) != 64:
+              raise SystemExit("native CLI emitted an invalid SHA-256 system fingerprint")
+          print(f"native CLI integrity smoke passed for {report['file_count']} source files")
+          PY
+          file "$BINARY" | tee dist/mvpc-native-elf-inspection.txt
+          grep -q ELF dist/mvpc-native-elf-inspection.txt
+      - name: Record native artifact SHA-256
+        run: |
+          set -euo pipefail
+          sha256sum dist/*.whl native/hashing/target/release/libmvpc_native_hashing.so > dist/SHA256SUMS
+          find dist/nuitka -type f -perm /111 -name 'mvpc*' -print0 | sort -z | xargs -0 sha256sum >> dist/SHA256SUMS
+
+      - name: Archive native EMC artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mvpc-native-hashing-${{ github.sha }}
+          path: |
+            dist/*
+            native/hashing/target/release/libmvpc_native_hashing.so
+          if-no-files-found: error
+          retention-days: 30
