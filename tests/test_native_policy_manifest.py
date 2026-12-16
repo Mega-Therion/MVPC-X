@@ -18,6 +18,7 @@ def test_native_policy_manifest_validation_matches_python_reference(monkeypatch)
     native_result = policy.validate()
 
     monkeypatch.setattr(_native_hash, "_native", None)
+    monkeypatch.delenv("MVPC_REQUIRE_NATIVE", raising=False)
     python_result = policy.validate()
     assert native_result == python_result == []
 
@@ -36,6 +37,7 @@ def test_native_policy_manifest_invalid_field_order_and_warning(monkeypatch):
 
     native_result = policy.validate()
     monkeypatch.setattr(_native_hash, "_native", None)
+    monkeypatch.delenv("MVPC_REQUIRE_NATIVE", raising=False)
     python_result = policy.validate()
     assert native_result == python_result
     assert native_result == [
@@ -67,6 +69,7 @@ def test_native_trust_verdict_order_matches_python_reference(monkeypatch):
         policy.minimum_verdict = original
 
     monkeypatch.setattr(_native_hash, "_native", None)
+    monkeypatch.delenv("MVPC_REQUIRE_NATIVE", raising=False)
     for minimum in TrustVerdict:
         policy.minimum_verdict = minimum
         for actual in TrustVerdict:
